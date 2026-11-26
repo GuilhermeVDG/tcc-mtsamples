@@ -1,0 +1,49 @@
+{
+  "model": "lp_svm",
+  "variant": "B",
+  "label_names": [
+    "Cardiovascular / Pulmonary",
+    "Cosmetic / Plastic Surgery",
+    "Dentistry",
+    "Dermatology",
+    "ENT - Otolaryngology",
+    "Gastroenterology",
+    "General Medicine",
+    "Hematology - Oncology",
+    "Nephrology",
+    "Neurology",
+    "Neurosurgery",
+    "Obstetrics / Gynecology",
+    "Ophthalmology",
+    "Orthopedic",
+    "Pain Management",
+    "Pediatrics - Neonatal",
+    "Physical Medicine - Rehab",
+    "Podiatry",
+    "Psychiatry / Psychology",
+    "Radiology",
+    "Sleep Medicine",
+    "Surgery",
+    "Urology"
+  ],
+  "meta": {
+    "family": "classical",
+    "chosen_param": [
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "grid": [
+      0.1,
+      0.5,
+      1.0
+    ],
+    "char": false,
+    "train_seconds_total": 20.36,
+    "inference_seconds_total": 1.283,
+    "inference_ms_per_doc": 0.568,
+    "hardware": "CPU"
+  }
+}

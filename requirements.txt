@@ -1,0 +1,13 @@
+# núcleo (CPU)
+numpy>=1.26
+pandas>=2.1
+scipy>=1.11
+scikit-learn>=1.4
+iterative-stratification>=0.1.9
+matplotlib>=3.8
+openpyxl>=3.1
+requests>=2.31
+pytest>=8
+nbformat>=5.9
+# opcional: strands-decider (modelo de decisão local)
+# extras/ (Transformers): transformers, tokenizers, torch

@@ -1,0 +1,6 @@
+variant,texts,labels,cardinality,density,distinct_labelsets,single_label_share,coverage
+A,2338,29,2.07,0.0714,269.0,0.1074,0.9919
+B,2258,23,1.728,0.0751,143.0,0.3738,0.958
+C1,1842,19,1.0,,,,0.7815
+C2,1593,17,1.0,,,,0.6759
+S0,4966,40,1.0,,,,1.0

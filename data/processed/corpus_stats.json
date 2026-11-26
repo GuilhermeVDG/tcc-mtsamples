@@ -1,0 +1,12 @@
+{
+  "records_with_text": 4966,
+  "classes": 40,
+  "distinct_texts": 2357,
+  "single_label_texts": 209,
+  "multi_label_texts": 2148,
+  "max_labels_per_text": 5,
+  "single_label_accuracy_ceiling": 0.4746,
+  "largest_class": "Surgery",
+  "largest_class_share": 0.2191,
+  "median_words": 389.0
+}

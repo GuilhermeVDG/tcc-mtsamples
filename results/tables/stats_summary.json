@@ -1,0 +1,42 @@
+{
+  "B": {
+    "strategy": "per_label+min1",
+    "n_texts": 2258,
+    "friedman_per_label": {
+      "avg_ranks": {
+        "br_lr": 2.391,
+        "br_svm": 2.652,
+        "cc_lr": 3.087,
+        "lp_svm": 2.783,
+        "mlknn": 4.087
+      },
+      "friedman_chi2": 16.248888888888896,
+      "friedman_p": 0.0027027448003503866,
+      "nemenyi_cd": 1.2718313583156615,
+      "q_alpha": 2.7277743708703763,
+      "N": 23,
+      "k": 5
+    },
+    "pairwise_reference": "br_lr"
+  },
+  "A": {
+    "strategy": "per_label+min1",
+    "n_texts": 2338,
+    "friedman_per_label": {
+      "avg_ranks": {
+        "br_lr": 1.983,
+        "br_svm": 2.138,
+        "cc_lr": 2.759,
+        "lp_svm": 3.897,
+        "mlknn": 4.224
+      },
+      "friedman_chi2": 48.34027777777778,
+      "friedman_p": 8.015445503353088e-10,
+      "nemenyi_cd": 1.1326466578083203,
+      "q_alpha": 2.7277743708703763,
+      "N": 29,
+      "k": 5
+    },
+    "pairwise_reference": "br_lr"
+  }
+}
