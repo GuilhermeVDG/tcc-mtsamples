@@ -1062,7 +1062,7 @@ D.add(X.sect_break("rIdHdr8"))
 
 D.add(X.chapter_heading("Apêndice B", "Repositório e reprodução"))
 D.toc.append(("Apêndice B Repositório e reprodução", 0))
-D.p("O código está no repositório [[https://github.com/SEU_USUARIO/tcc-mtsamples]], organizado em um pacote "
+D.p("O código está no repositório https://github.com/GuilhermeVDG/tcc-mtsamples, organizado em um pacote "
     "Python (`src/mtml`), scripts numerados por etapa, notebooks e testes automatizados. Os "
     "comandos abaixo reproduzem todos os resultados.")
 for cmd in ["pip install -r requirements.txt",
