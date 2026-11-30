@@ -33,7 +33,7 @@ def wilson(k, n, z=1.96):
     d = 1 + z ** 2 / n
     c = (p + z ** 2 / (2 * n)) / d
     h = z * np.sqrt(p * (1 - p) / n + z ** 2 / (4 * n ** 2)) / d
-    return (c - h, c + h)
+    return (max(0.0, c - h), min(1.0, c + h))
 
 
 def make(n: int, per_label: int, seed: int):
@@ -75,22 +75,47 @@ def make(n: int, per_label: int, seed: int):
     print(f"{len(df)} textos em {OUT / 'audit_sample.xlsx'}")
 
 
+def _split(x) -> set[str]:
+    return {t.strip() for t in str(x).split(";") if t.strip() and t.strip().lower() != "nan"}
+
+
 def score():
-    df = pd.read_excel(OUT / "audit_sample.xlsx", sheet_name="auditoria").fillna("")
-    n_assigned = sum(len([x for x in s.split(";") if x.strip()]) for s in df["labels_B"])
-    wrong = sum(len([x for x in s.split(";") if x.strip()]) for s in df["rotulos_incorretos"].astype(str))
-    missing = sum(len([x for x in s.split(";") if x.strip()]) for s in df["rotulos_faltantes"].astype(str))
-    docs_any = ((df["rotulos_incorretos"].astype(str).str.strip() != "") |
-                (df["rotulos_faltantes"].astype(str).str.strip() != "")).sum()
-    out = {
-        "documentos": len(df),
-        "rotulos_atribuidos": n_assigned,
-        "taxa_rotulo_incorreto": wrong / n_assigned, "ic95_incorreto": wilson(wrong, n_assigned),
-        "rotulos_faltantes_por_doc": missing / len(df),
-        "docs_com_algum_problema": docs_any / len(df), "ic95_docs": wilson(docs_any, len(df)),
-    }
-    for k, v in out.items():
-        print(f"{k}: {v}")
+    """Pontua a auditoria manual preenchida em audit_sample.xlsx."""
+    path = OUT / "audit_sample.xlsx"
+    df = pd.read_excel(path, sheet_name="auditoria").fillna("")
+    n_assigned = sum(len(_split(s)) for s in df["labels_B"])
+    wrong = sum(len(_split(s)) for s in df["rotulos_incorretos"])
+    missing = sum(len(_split(s)) for s in df["rotulos_faltantes"])
+    docs_any = sum(bool(_split(a) or _split(b)) for a, b in zip(df["rotulos_incorretos"], df["rotulos_faltantes"]))
+    print(f"planilha: {path.name}")
+    print(f"documentos: {len(df)} | rótulos atribuídos: {n_assigned}")
+    lo, hi = wilson(wrong, n_assigned)
+    print(f"rótulos incorretos: {wrong} ({wrong / n_assigned:.1%}, IC95% {lo:.1%} a {hi:.1%})")
+    print(f"rótulos faltantes: {missing} ({missing / len(df):.3f} por documento)")
+    lo, hi = wilson(docs_any, len(df))
+    print(f"documentos com algum problema: {docs_any} ({docs_any / len(df):.1%}, IC95% {lo:.1%} a {hi:.1%})")
+    # resumo para a monografia
+    from mtml.paths import TABLES
+    import json as _json
+
+    TABLES.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for _, r in df.iterrows():
+        for l in _split(r["rotulos_incorretos"]):
+            rows.append({"id": r["id"], "tipo": "incorreto", "rotulo": l, "labels_B": r["labels_B"],
+                         "confianca": r["confianca_revisor"], "observacao": r["observacoes"]})
+        for l in _split(r["rotulos_faltantes"]):
+            rows.append({"id": r["id"], "tipo": "faltante", "rotulo": l, "labels_B": r["labels_B"],
+                         "confianca": r["confianca_revisor"], "observacao": r["observacoes"]})
+    pd.DataFrame(rows).to_csv(TABLES / "audit_problems.csv", index=False)
+    w_lo, w_hi = wilson(wrong, n_assigned)
+    d_lo, d_hi = wilson(docs_any, len(df))
+    _json.dump({"documentos": len(df), "rotulos_atribuidos": n_assigned, "incorretos": wrong,
+                "taxa_incorreto": wrong / n_assigned, "ic95_incorreto": [w_lo, w_hi], "faltantes": missing,
+                "faltantes_por_doc": missing / len(df), "docs_com_problema": docs_any,
+                "taxa_docs": docs_any / len(df), "ic95_docs": [d_lo, d_hi],
+                "confianca": df["confianca_revisor"].astype(str).str.strip().value_counts().to_dict()},
+               open(TABLES / "audit_summary.json", "w"), ensure_ascii=False, indent=1)
 
 
 if __name__ == "__main__":

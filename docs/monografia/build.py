@@ -19,11 +19,37 @@ from PIL import Image
 import docxlib as X
 from refs import NUM, ORDER, REFS, cite as C
 
-REPO = Path(__file__).resolve().parents[2]
+_HERE = Path(__file__).resolve().parent
+REPO = _HERE.parents[1]
 sys.path.insert(0, str(REPO / "src"))
 TAB = REPO / "results" / "tables"
+from mtml import stats as ST  # noqa: E402
+from mtml.predictions import FoldPredictions  # noqa: E402
+from mtml import viz as _viz  # noqa: E402
+
+
+def viz_rel(curves, path):
+    _viz.reliability(curves, path=path)
+
+def _join(xs):
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " e " + xs[-1]
+
+
+def _nemenyi_sentence(frm):
+    r = frm["avg_ranks"]
+    best = min(r, key=r.get)
+    sep = [m for m in r if m != best and r[m] - r[best] > frm["nemenyi_cd"]]
+    same = [m for m in r if m != best and m not in sep]
+    txt = ""
+    if sep:
+        txt += (_join(sep) + (" ficam" if len(sep) > 1 else " fica")
+                + f" significativamente abaixo do {best} no pós-teste")
+    if same:
+        txt += ("; " if sep else "") + _join(same) + (" não se distinguem" if len(same) > 1 else " não se distingue") + " dele"
+    return txt + "."
+
 FIG = REPO / "results" / "figures"
-WORK = Path(__file__).resolve().parent
+WORK = _HERE
 UNP = WORK / "unpacked"
 OUT_DIR = WORK / "out"
 
@@ -421,10 +447,12 @@ D.table("Variantes do conjunto de dados",
 D.section("Auditoria manual por amostragem")
 D.p("Os rótulos do MTSamples vêm da seção do site em que cada exemplo foi publicado, e não de anotação médica, o "
     "que pode gerar rótulos faltantes ou incorretos. Para estimar esse ruído, uma amostra estratificada de 150 "
-    "textos da variante B (quatro por rótulo, completada aleatoriamente) foi exportada para uma planilha em que o "
-    "revisor marca, para cada texto, os rótulos atribuídos que não se aplicam e as especialidades da lista que "
-    "faltam. As taxas de rótulo incorreto e de rótulos faltantes são reportadas com intervalo de confiança de "
-    "Wilson de 95%. [[Resultado da auditoria pendente.]]")
+    "textos da variante B (quatro por rótulo, completada aleatoriamente) foi auditada manualmente pelo autor, sem "
+    "acesso às predições dos modelos. Para cada texto, o revisor indica os rótulos atribuídos que não se aplicam e "
+    "as especialidades da lista que faltam, com critério conservador: convenções do site, como o uso de *Surgery* "
+    "em qualquer relatório operatório, não são contestadas, só inconsistências claras entre o texto e os rótulos. "
+    "As taxas de rótulo incorreto e de rótulos faltantes são reportadas com intervalo de confiança de Wilson de 95%, "
+    "e os resultados estão na Seção 5.1.")
 D.section("Protocolo de avaliação")
 D.p("Todas as abordagens são avaliadas por validação cruzada com 5 folds e **estratificação iterativa** "
     "[@sechidis2011], que preserva a proporção de cada rótulo em todos os folds, com semente fixa (42). Como cada "
@@ -558,6 +586,46 @@ D.p(f"A Figura {D.next_fig()} mostra a probabilidade condicional de coocorrênci
     "Essa estrutura é justamente o que a formulação de classe única descarta.")
 D.figure(WORK / "fig" / "cooc_B.png", "Coocorrência de rótulos na variante B: P(coluna | linha)", width_cm=13)
 
+AUD = json.loads((TAB / "audit_summary.json").read_text()) if (TAB / "audit_summary.json").exists() else None
+if AUD:
+    probs = pd.read_csv(TAB / "audit_problems.csv").fillna("")
+    avm = pd.read_csv(TAB / "audit_vs_models.csv").set_index("model") if (TAB / "audit_vs_models.csv").exists() else None
+    conf = AUD["confianca"]
+    D.p(f"A auditoria manual de {AUD['documentos']} notas encontrou {AUD['incorretos']} rótulos incorretos entre "
+        f"{AUD['rotulos_atribuidos']} atribuídos ({pct(AUD['taxa_incorreto'])}; IC 95% de {pct(AUD['ic95_incorreto'][0])} "
+        f"a {pct(AUD['ic95_incorreto'][1])}) e {AUD['faltantes']} rótulos faltantes. Ao todo, {AUD['docs_com_problema']} "
+        f"notas ({pct(AUD['taxa_docs'])}; IC 95% de {pct(AUD['ic95_docs'][0])} a {pct(AUD['ic95_docs'][1])}) tinham "
+        f"algum problema. O revisor declarou confiança alta em {conf.get('alta', 0)} notas, média em {conf.get('media', 0)} "
+        f"e baixa em {conf.get('baixa', 0)}. A Tabela {D.next_tab()} lista os casos.")
+    trows = []
+    for tid, g in probs.groupby("id", sort=False):
+        inc = "; ".join(g[g.tipo == "incorreto"].rotulo)
+        fal = "; ".join(g[g.tipo == "faltante"].rotulo)
+        obs = str(g.observacao.iloc[0])
+        # tira trechos que citam ids de outras notas (t + 12 hex) e corta em ~90 caracteres
+        obs = "; ".join(p for p in obs.split(";") if not re.search(r"\bt[0-9a-f]{12}\b", p)).strip()
+        obs = re.sub(r"\s*\((ex\.: )?t[0-9a-f]{12}\)", "", obs)
+        obs = obs if len(obs) <= 90 else obs[:obs.rfind(" ", 0, 88)] + "..."
+        trows.append([obs, inc or "-", fal or "-"])
+    D.table("Problemas de rótulo encontrados na auditoria manual (variante B)",
+            ["Caso (anotação do revisor)", "Rótulo incorreto", "Rótulo faltante"], trows,
+            [4672, 2200, 2200], align=["left", "left", "left"], font=15)
+    D.p("Os problemas seguem dois padrões. No primeiro, a nota recebe uma especialidade sem relação com o conteúdo, "
+        "provavelmente por ter sido publicada na seção errada do site, como *Gastroenterology* numa úlcera de pressão "
+        "e num reparo de aneurisma de aorta. No segundo, falta a especialidade específica porque a nota foi publicada "
+        "só numa seção genérica, como um lactente rotulado apenas como *General Medicine* ou um estadiamento de câncer "
+        "ginecológico rotulado apenas como *Surgery*. O revisor também registrou casos limítrofes que preferiu manter "
+        "como convenção do site, como *Radiology* num laudo de eletroneuromiografia e *Sleep Medicine* num EEG feito "
+        "só em vigília, de modo que a taxa medida é um limite inferior do desacordo entre rótulo e conteúdo.")
+    if avm is not None and "br_lr" in avm.index:
+        r = avm.loc["br_lr"]
+        D.p(f"O ruído afeta a avaliação dos modelos. Nos {int(r['problemas'])} problemas apontados pelo revisor, o "
+            f"BR + Regressão Logística concorda com o revisor em {int(r['concorda_com_auditor'])}: não prevê o rótulo "
+            "incorreto ou prevê o faltante, e é contado como erro por isso. Na amostra auditada, corrigir os rótulos eleva "
+            f"o exact match do modelo de {f3(r['exact_amostra_original'])} para {f3(r['exact_amostra_corrigida'])} e o "
+            f"micro-F1 de {f3(r['micro_f1_amostra_original'])} para {f3(r['micro_f1_amostra_corrigida'])}. Diferenças "
+            "pequenas entre modelos devem, portanto, ser lidas com cautela. A Seção 5.4 repete a análise para o Jev.")
+
 D.section("Efeito da formulação da tarefa e do vazamento")
 if single is not None:
     s = single.set_index("cenario")
@@ -627,9 +695,12 @@ D.p(f"A Tabela {D.next_tab()} mostra a sensibilidade às estratégias de decisã
     "macro-F1 em todos os modelos, outra evidência de que a natureza do corpus é multirrótulo.")
 D.table("Macro-F1 por estratégia de decisão, modelos clássicos, variante B",
         ["Modelo"] + list(strat.columns), srows, [2272] + [972] * len(strat.columns), font=16)
-if (FIG / "strategies_B.png").exists():
-    D.figure(FIG / "strategies_B.png", "Efeito da estratégia de decisão sobre macro-F1, micro-F1 e exact match (variante B)",
-             width_cm=16)
+_cs = allB[allB.family == "classical"].copy()
+_cs["model"] = _cs["model"].map(lambda m: NAMES.get(m, m))
+_viz.strategy_lines(_cs, path=WORK / "fig" / "strategies_classical_B.png")
+D.figure(WORK / "fig" / "strategies_classical_B.png",
+         "Efeito da estratégia de decisão sobre macro-F1, micro-F1 e exact match, modelos clássicos (variante B)",
+         width_cm=16)
 
 worst = plB[best_name].sort_values().head(5)
 bestl = plB[best_name].sort_values(ascending=False).head(3)
@@ -639,14 +710,21 @@ D.p(f"Por rótulo (Figura {D.next_fig()}), os mais difíceis para o {NAMES.get(b
     + ". Rótulos com vocabulário próprio e bem delimitado são reconhecidos quase sem erro; os mais difíceis são "
       "rótulos amplos (*General Medicine*), rótulos que dependem do tipo de paciente e não do órgão "
       "(*Pediatrics - Neonatal*) ou especialidades com poucos exemplos e sobreposição com outras.")
-if (FIG / "per_label_f1_B.png").exists():
-    D.figure(FIG / "per_label_f1_B.png", "F1 por rótulo dos modelos clássicos na variante B", width_cm=15)
+_cl = [m for m in ["br_lr", "br_svm", "lp_svm", "cc_lr", "mlknn"] if m in plB.columns]
+_hm = plB[["support"] + _cl].rename(columns=lambda c: NAMES.get(c, c))
+_viz.per_label_heatmap(_hm, path=WORK / "fig" / "per_label_classical_B.png")
+D.figure(WORK / "fig" / "per_label_classical_B.png", "F1 por rótulo dos modelos clássicos na variante B", width_cm=15)
 
 if mainA is not None:
     ca = mainA[mainA.family == "classical"].set_index("model")
     cb_ = classical.set_index("model")
     rowsA = [[NAMES.get(m, m), f3(cb_.loc[m, "macro_f1"]), f3(ca.loc[m, "macro_f1"]),
               f3(cb_.loc[m, "exact_match"]), f3(ca.loc[m, "exact_match"])] for m in cb_.index if m in ca.index]
+    _mb, _ma = mainB.set_index("model"), mainA.set_index("model")
+    for _m in ("dm_jev_membership_noul",):
+        if _m in _mb.index and _m in _ma.index:
+            rowsA.append([NAMES.get(_m, _m), f3(_mb.loc[_m, "macro_f1"]), f3(_ma.loc[_m, "macro_f1"]),
+                          f3(_mb.loc[_m, "exact_match"]), f3(_ma.loc[_m, "exact_match"])])
     D.p(f"Na variante A, que inclui os tipos de documento, o desempenho cai (Tabela {D.next_tab()}). Os rótulos "
         "de tipo de documento, como *Consult - History and Phy.* e *Discharge Summary*, dependem da forma e não "
         "do conteúdo clínico e se sobrepõem a todas as especialidades, o que reforça a escolha da variante B "
@@ -658,64 +736,190 @@ else:
     D.p("[[Comparação com a variante A: aguardando a execução completa dos clássicos na variante A.]]")
 
 D.section("Modelo de decisão: Jev")
-DM_ROWS = [("dm_jev_membership_noul", "noul, nome + descrição", "per_label+min1"),
-           ("dm_jev_name_only_noul", "noul, só o nome", "per_label+min1"),
-           ("dm_jev_topic_noul", "noul, só a descrição", "per_label+min1"),
-           ("dm_jev_criteria_membership_noul", "noul, com critérios", "per_label+min1"),
-           ("dm_jev_membership_choice", "choice, top-1", "top1"),
-           ("dm_jev_membership_choice", "choice, limiar por rótulo", "per_label+min1")]
-have_dm = any(m.startswith("dm_jev") for m in allB.model.unique())
+
+
+def gv(model, strat, col, df=None):
+    df = allB if df is None else df
+    r = df[(df.model == model) & (df.strategy == strat)]
+    return float(r.iloc[0][col]) if len(r) else float("nan")
+
+
+JN, JC, JNO, JTO, JCR = ("dm_jev_membership_noul", "dm_jev_membership_choice", "dm_jev_name_only_noul",
+                         "dm_jev_topic_noul", "dm_jev_criteria_membership_noul")
+have_dm = JN in set(allB.model)
+mB = mainB.set_index("model")
+DM_ROWS = [("br_lr", "BR + Regressão Logística (referência)", "per_label+min1"),
+           (JN, "Jev, noul: nome + descrição", "per_label+min1"),
+           (JNO, "Jev, noul: só o nome", "per_label+min1"),
+           (JTO, "Jev, noul: só a descrição", "per_label+min1"),
+           (JCR, "Jev, noul: com critérios", "per_label+min1"),
+           (JC, "Jev, choice: top-1", "top1"),
+           (JC, "Jev, choice: limiar por rótulo", "per_label+min1")]
 dm_rows, dm_hl = [], set()
 for i, (m, lab, st) in enumerate(DM_ROWS):
     r = allB[(allB.model == m) & (allB.strategy == st)]
     if len(r):
         r = r.iloc[0]
-        dm_rows.append([lab, f3(r["macro_f1"]), f3(r["micro_f1"]), f3(r["exact_match"]), f3(r.get("brier")), f3(r.get("ece"))])
+        ci = (f"{f3(mB.loc[m, 'macro_f1_ci_low'])}-{f3(mB.loc[m, 'macro_f1_ci_high'])}"
+              if st == "per_label+min1" and m in mB.index else "-")
+        dm_rows.append([lab, f3(r["macro_f1"]), ci, f3(r["micro_f1"]), f3(r["exact_match"]), f3(r.get("brier")), f3(r.get("ece"))])
     else:
-        dm_rows.append([lab, "", "", "", "", ""])
-        dm_hl |= {(i, j) for j in range(1, 6)}
+        dm_rows.append([lab, "", "", "", "", "", ""])
+        dm_hl |= {(i, j) for j in range(1, 7)}
+
 if have_dm:
-    D.p(f"A Tabela {D.next_tab()} apresenta o Jev na variante B. [[Discussão a escrever com os números finais.]]")
+    jm, rm = gv(JN, "per_label+min1", "macro_f1"), gv("br_lr", "per_label+min1", "macro_f1")
+    km = gv("mlknn", "per_label+min1", "macro_f1")
+    D.p(f"Sem nenhum treino, o Jev alcançou macro-F1 de {f3(jm)} na variante B (IC 95% de "
+        f"{f3(mB.loc[JN, 'macro_f1_ci_low'])} a {f3(mB.loc[JN, 'macro_f1_ci_high'])}), com a mesma estratégia de "
+        f"decisão dos modelos clássicos (Tabela {D.next_tab()}). O valor fica {f3(rm - jm)} abaixo do BR + Regressão "
+        f"Logística ({f3(rm)}) e no patamar do ML-kNN ({f3(km)}), o modelo supervisionado mais simples da comparação. "
+        f"A distância é maior no exact match ({f3(gv(JN, 'per_label+min1', 'exact_match'))} contra "
+        f"{f3(gv('br_lr', 'per_label+min1', 'exact_match'))}) do que no micro-F1 "
+        f"({f3(gv(JN, 'per_label+min1', 'micro_f1'))} contra {f3(gv('br_lr', 'per_label+min1', 'micro_f1'))}): o Jev "
+        "acerta a maior parte dos rótulos de cada nota, mas erra com mais frequência a combinação completa.")
 else:
-    D.p(f"[[Resultados pendentes: rodar scripts/07_run_decision_model.py --preset jev e as ablações (roteiro, "
-        f"etapa 3) e gerar de novo este documento.]] A Tabela {D.next_tab()} reunirá o Jev na variante B.")
-D.p("A análise responde a cinco perguntas: (i) quanto o Jev, sem treino, se aproxima dos modelos clássicos "
-    "treinados; (ii) se a pergunta choice única, equivalente à classe única, perde desempenho como os modelos "
-    "clássicos forçados a um rótulo; (iii) se o modelo decide pelo nome ou pela definição do rótulo; (iv) se "
-    "critérios explícitos melhoram a decisão; (v) se as probabilidades são calibradas, comparando Brier, ECE e "
-    "o diagrama de confiabilidade com os dos modelos clássicos.")
-D.table("Jev na variante B (sem treino; limiares ajustados nos demais folds)",
-        ["Pergunta / enunciado", "Macro-F1", "Micro-F1", "Exact match", "Brier", "ECE"],
-        dm_rows, [3072, 1200, 1200, 1300, 1150, 1150], align=["left"] + ["center"] * 5, font=17,
+    D.p(f"[[Resultados pendentes: rodar o Jev (roteiro, etapa 3) e gerar de novo este documento.]] A Tabela "
+        f"{D.next_tab()} reunirá o Jev na variante B.")
+D.table("Jev na variante B, sem treino, com limiares ajustados nos demais folds, e a referência supervisionada",
+        ["Modelo / pergunta", "Macro-F1", "IC 95%", "Micro-F1", "Exact match", "Brier", "ECE"],
+        dm_rows, [2900, 1000, 1350, 1000, 1150, 820, 852], align=["left"] + ["center"] * 6, font=16,
         highlight_cells=dm_hl)
-D.p("Duas análises complementares entram nesta seção quando os resultados estiverem disponíveis: o efeito das "
-    "estratégias de decisão sobre o Jev, que indica o quanto ele depende do ajuste de limiares com dados "
-    "rotulados, e o desempenho por rótulo, comparado ao do melhor modelo clássico, para identificar em quais "
-    "especialidades o conhecimento geral do modelo compensa a falta de treino. [[Pendente.]]")
-if have_dm and (FIG / "reliability_B.png").exists():
-    D.figure(FIG / "reliability_B.png", "Diagrama de confiabilidade dos modelos probabilísticos (variante B)", width_cm=11)
+if have_dm:
+    t05, rt05 = gv(JN, "t0.5", "macro_f1"), gv("br_lr", "t0.5", "macro_f1")
+    D.p(f"O único uso de rótulos pelo Jev é a escolha de limiares nos textos dos demais folds. Com limiar fixo de "
+        f"0,5, sem rótulo nenhum, o macro-F1 é {f3(t05)}; o limiar por rótulo acrescenta {f3(jm - t05)}. O mesmo ajuste "
+        f"acrescenta {f3(rm - rt05)} ao BR + Regressão Logística, o que mostra que a regra de decisão pesa de forma "
+        "parecida nas duas famílias.")
+    no, to, cr = (gv(JNO, "per_label+min1", "macro_f1"), gv(JTO, "per_label+min1", "macro_f1"),
+                  gv(JCR, "per_label+min1", "macro_f1"))
+    plb = plB if JNO in plB.columns else None
+    neph = (f3(plb.loc["Nephrology", JNO]), f3(plb.loc["Nephrology", JN])) if plb is not None else ("-", "-")
+    neur = (f3(plb.loc["Neurology", JNO]), f3(plb.loc["Neurology", JN])) if plb is not None else ("-", "-")
+    D.p(f"As ablações do enunciado mostram que o nome do rótulo carrega a decisão. Só com o nome, o macro-F1 é "
+        f"{f3(no)}, praticamente igual ao do enunciado completo ({f3(jm)}), com intervalos de confiança sobrepostos; só com a descrição, cai para {f3(to)}; e "
+        f"critérios explícitos de verdadeiro e falso não ajudam ({f3(cr)}). O resultado é coerente com a observação de "
+        "que, nesses modelos, o nome do rótulo prevalece sobre a definição [@labels2026]. Em alguns rótulos, a "
+        "descrição escrita pelo autor chegou a atrapalhar: em *Nephrology*, o F1 é "
+        f"{neph[0]} só com o nome e {neph[1]} com a descrição, que fala de insuficiência renal e diálise, enquanto o "
+        "corpus põe nesse rótulo também procedimentos cirúrgicos (38% das notas de *Nephrology* têm *Surgery*), como "
+        f"transplantes renais e fístulas para hemodiálise; em *Neurology*, {neur[0]} contra {neur[1]}, e 42% das "
+        "notas do rótulo são laudos de imagem (com *Radiology*), que a descrição não menciona.")
+    D.p(f"A pergunta choice única, equivalente à formulação de classe única, rende macro-F1 de "
+        f"{f3(gv(JC, 'top1', 'macro_f1'))} quando se toma só a opção mais provável, com exact match de "
+        f"{f3(gv(JC, 'top1', 'exact_match'))}. Mesmo com limiar por rótulo, ela prevê em média "
+        + f"{gv(JC, 'per_label+min1', 'label_cardinality_pred'):.2f}".replace(".", ",")
+        + " rótulos por nota, contra 1,73 no gabarito, porque uma distribuição única sobre as opções não "
+        "representa bem documentos com várias especialidades. A formulação com uma pergunta noul por rótulo é, "
+        "portanto, a adequada, a mesma conclusão a que chegam os modelos clássicos forçados a um único rótulo.")
+    # figura: diferença de F1 por rótulo
+    dd = (plB[JN] - plB["br_lr"]).sort_values()
+    fig, ax = plt.subplots(figsize=(7.4, 6.6))
+    colors = ["#f47230" if x < 0 else "#257de0" for x in dd.values]
+    ax.barh(range(len(dd)), dd.values, color=colors, height=0.66)
+    ax.set_yticks(range(len(dd)))
+    ax.set_yticklabels([f"{l} (n={int(plB.loc[l, 'support'])})" for l in dd.index], fontsize=7.5)
+    ax.axvline(0, color="#666666", lw=0.8)
+    for y_, val in enumerate(dd.values):
+        ax.text(val + (0.008 if val >= 0 else -0.008), y_, f"{val:+.2f}".replace(".", ","), va="center",
+                ha="left" if val >= 0 else "right", fontsize=7, color="#191919")
+    ax.set_xlabel("F1 do Jev menos F1 do BR + Regressão Logística", color="#666666", fontsize=8.5)
+    ax.set_xlim(dd.min() - 0.08, dd.max() + 0.08)
+    ax.grid(axis="x", color="#e7e7e7", lw=0.6)
+    ax.set_axisbelow(True)
+    for s_ in ("top", "right"):
+        ax.spines[s_].set_visible(False)
+    ax.tick_params(colors="#666666", labelsize=7.5)
+    from matplotlib.patches import Patch
+    ax.legend(handles=[Patch(color="#257de0", label="Jev melhor"), Patch(color="#f47230", label="BR + RL melhor")],
+              loc="lower right", frameon=False, fontsize=8)
+    fig.tight_layout()
+    fig.savefig(WORK / "fig" / "jev_vs_brlr_per_label.png", dpi=300, facecolor="white")
+    plt.close(fig)
+    worse = dd.head(4)
+    better = dd.tail(3)[::-1]
+    D.p(f"Por rótulo (Figura {D.next_fig()}), o Jev supera com folga o modelo supervisionado em "
+        + _join([f"*{k}* (+{f3(v_)})" for k, v_ in better.items() if v_ > 0.05])
+        + ", especialidades com poucos exemplos de treino (27 textos em *Cosmetic / Plastic Surgery* e em "
+        "*Dentistry*) e vocabulário muito característico, em que o conhecimento geral do modelo compensa a falta "
+        f"de dados, e fica a no máximo 0,05 dele em outras {int((dd.abs() <= 0.05).sum())}. Perde mais em " + _join([f"*{k}* ({f3(v_)})" for k, v_ in worse.items()])
+        + ", rótulos que dependem de convenções do site: *Sleep Medicine* inclui EEG feito em vigília, e *Physical "
+        "Medicine - Rehab* depende do serviço que produziu a nota, não do órgão tratado. O modelo supervisionado "
+        "aprende essas convenções com os rótulos; o Jev, não.")
+    D.figure(WORK / "fig" / "jev_vs_brlr_per_label.png",
+             "Diferença de F1 por rótulo entre o Jev (noul, nome + descrição) e o BR + Regressão Logística, variante B",
+             width_cm=14)
+    # calibração
+    from mtml.metrics import reliability_curve  # noqa: E402
+    curves = {}
+    for m, lab in [("br_lr", "BR + Regressão Logística"), ("mlknn", "ML-kNN"), (JN, "Jev (noul)"), (JC, "Jev (choice)")]:
+        try:
+            fpm = FoldPredictions.load("B", m)
+            curves[lab] = (*reliability_curve(B.Y, fpm.scores), None)
+        except Exception:
+            pass
+    viz_rel(curves, WORK / "fig" / "reliability_main_B.png")
+    D.p(f"Quanto à calibração, o erro agregado do Jev é baixo sem nenhum ajuste (Brier "
+        f"{f3(gv(JN, 'per_label+min1', 'brier'))}, ECE {f3(gv(JN, 'per_label+min1', 'ece'))}), mas maior que o da "
+        f"regressão logística (Brier {f3(gv('br_lr', 'per_label+min1', 'brier'))}, ECE "
+        f"{f3(gv('br_lr', 'per_label+min1', 'ece'))}). O diagrama de confiabilidade (Figura {D.next_fig()}) mostra "
+        "onde está a diferença: na formulação noul, o Jev superestima a pertinência nas faixas intermediárias "
+        "(entre as notas a que atribui cerca de 0,45, menos de 20% têm o rótulo), e o ECE só fica baixo porque a "
+        "maior parte dos escores está perto de 0 ou de 1. Na formulação choice ocorre o oposto: a probabilidade "
+        "dividida entre as opções subestima rótulos secundários. É por isso que o limiar ajustado por rótulo, e não "
+        "o limiar fixo de 0,5, é a forma adequada de usar esses escores.")
+    D.figure(WORK / "fig" / "reliability_main_B.png", "Diagrama de confiabilidade: escores previstos contra a "
+             "fração de positivos observada (variante B)", width_cm=10.5)
+    if mainA is not None and JN in set(mainA.model):
+        mA = mainA.set_index("model")
+        plA = pd.read_csv(TAB / "per_label_f1_A.csv", index_col=0)
+        D.p(f"Na variante A, com os tipos de documento, o Jev fica em {f3(mA.loc[JN, 'macro_f1'])}, contra "
+            f"{f3(mA['macro_f1'].max())} do melhor clássico, uma distância semelhante à da variante B. Entre os tipos de "
+            f"documento, reconhece bem as cartas (*Letters*, F1 de {f3(plA.loc['Letters', JN])}), que têm forma "
+            f"própria, e mal as notas de consultório (*Office Notes*, {f3(plA.loc['Office Notes', JN])}), rótulo que "
+            "é pura convenção do site.")
+    if (TAB / "audit_vs_models.csv").exists():
+        avm2 = pd.read_csv(TAB / "audit_vs_models.csv").set_index("model")
+        if JN in avm2.index:
+            a_j, a_r = avm2.loc[JN], avm2.loc["br_lr"]
+            D.p(f"Por fim, o ruído de rótulo não explica a distância entre as famílias. Nos 14 problemas encontrados "
+                f"pela auditoria, o Jev concorda com o revisor em {int(a_j['concorda_com_auditor'])}, contra "
+                f"{int(a_r['concorda_com_auditor'])} do BR + Regressão Logística, e corrigir os rótulos da amostra eleva "
+                f"o exact match dos dois em proporção parecida ({f3(a_j['exact_amostra_original'])} para "
+                f"{f3(a_j['exact_amostra_corrigida'])} no Jev, {f3(a_r['exact_amostra_original'])} para "
+                f"{f3(a_r['exact_amostra_corrigida'])} no modelo supervisionado). O ruído penaliza as duas famílias de "
+                "forma semelhante.")
 
 D.section("Comparação geral e testes estatísticos")
-fr = stB.get("friedman_per_label")
-if fr:
-    ranks = sorted(fr["avg_ranks"].items(), key=lambda kv: kv[1])
-    D.p(f"Com os modelos já avaliados, o teste de Friedman sobre o F1 por rótulo ({fr['N']} rótulos, {fr['k']} "
-        f"modelos) resultou em p = {fr['friedman_p']:.2g}".replace(".", ",")
-        + f". Os postos médios foram: " + "; ".join(f"{NAMES.get(m, m)} {f3(r)}" for m, r in ranks)
-        + f", com diferença crítica de Nemenyi de {f3(fr['nemenyi_cd'])} (Figura {D.next_fig()}). "
-        "[[Atualizar quando o Jev estiver incluído.]]")
-    if (FIG / "cd_diagram_B.png").exists():
-        D.figure(FIG / "cd_diagram_B.png", "Diagrama de diferença crítica (F1 por rótulo, variante B)", width_cm=15)
+MAIN = [m for m in ["br_lr", "br_svm", "lp_svm", "cc_lr", "mlknn", JN, JC] if m in plB.columns]
+if len(MAIN) >= 3:
+    frm = ST.friedman_nemenyi(plB[MAIN].to_numpy(), [NAMES.get(m, m) for m in MAIN])
+    ranks = sorted(frm["avg_ranks"].items(), key=lambda kv: kv[1])
+    D.p(f"O teste de Friedman sobre o F1 por rótulo, com os cinco modelos clássicos e as duas formulações principais "
+        f"do Jev ({frm['N']} rótulos, {frm['k']} modelos), rejeita a hipótese de desempenho igual (p = "
+        + f"{frm['friedman_p']:.1e}".replace(".", ",") + "). Os postos médios foram: "
+        + "; ".join(f"{m} {f3(r)}" for m, r in ranks)
+        + f". Com diferença crítica de Nemenyi de {f3(frm['nemenyi_cd'])} (Figura {D.next_fig()}), "
+        + _nemenyi_sentence(frm))
+    fig, ax = plt.subplots(figsize=(8, 0.3 * len(MAIN) + 2.3))
+    ST.plot_cd_diagram(frm["avg_ranks"], frm["nemenyi_cd"], ax=ax)
+    fig.tight_layout()
+    fig.savefig(WORK / "fig" / "cd_main_B.png", dpi=300, facecolor="white")
+    plt.close(fig)
+    D.figure(WORK / "fig" / "cd_main_B.png", "Diagrama de diferença crítica (postos médios do F1 por rótulo, "
+             "variante B); barras azuis ligam modelos sem diferença significativa", width_cm=15)
 pw = TAB / "pairwise_vs_br_lr_B.csv"
 if pw.exists():
     P = pd.read_csv(pw)
     prow = [[NAMES.get(r["model"], r["model"]), f3(r["ttest_mean_diff"]), f"{r['ttest_p']:.3f}".replace(".", ","),
              f"{r['wilcoxon_p']:.3f}".replace(".", ","),
              f"{f3(r['boot_ci_low'])} a {f3(r['boot_ci_high'])}"] for _, r in P.iterrows()]
-    D.p(f"A Tabela {D.next_tab()} compara cada modelo com o BR + Regressão Logística, usado como referência.")
+    D.p(f"A Tabela {D.next_tab()} compara cada modelo com o BR + Regressão Logística. Todas as configurações do Jev "
+        "ficam abaixo da referência com significância nos três testes, assim como o ML-kNN; o ECC se distingue da "
+        "referência em dois dos três testes, e os demais clássicos, em nenhum.")
     D.table("Comparações pareadas com BR + Regressão Logística (variante B)",
             ["Modelo", "Δ macro-F1 (folds)", "p (t corrigido)", "p (Wilcoxon, rótulos)", "IC 95% Δ (bootstrap)"],
-            prow, [2600, 1600, 1500, 1700, 1672], font=17)
+            prow, [2900, 1450, 1400, 1650, 1672], font=16)
 
 D.section("Custo computacional")
 from mtml.predictions import FoldPredictions  # noqa: E402
@@ -734,9 +938,23 @@ if jev_meta:
 else:
     crow.append(["Jev (noul + choice)", "API TypeSafe", "0 (sem treino)", "", ""])
     hl = {(len(crow) - 1, 3), (len(crow) - 1, 4)}
-D.p(f"A Tabela {D.next_tab()} resume o custo. Os modelos clássicos treinam em segundos e classificam um "
-    "documento em menos de um milissegundo em CPU, mas precisam de dados rotulados. O Jev dispensa treino e é "
-    "cobrado por token de entrada; a latência inclui a ida e volta pela rede. [[Comentar com os números finais.]]")
+if jev_meta:
+    tok_doc = jev_meta.get("input_tokens_total", 0) / B.n
+    _tok = f"{tok_doc:,.0f}".replace(",", ".")
+    _usd = f"{jev_meta.get('cost_usd', 0):.2f}".replace(".", ",")
+    _ms = f"{jev_meta.get('inference_ms_per_doc', 0):.0f}"
+    D.p(f"A Tabela {D.next_tab()} resume o custo. Os modelos clássicos treinam em segundos e classificam um "
+        "documento em menos de um milissegundo num computador pessoal, mas precisam de dados rotulados. O Jev "
+        f"dispensa treino e é cobrado por token de entrada: cada nota, com as 24 perguntas, consumiu em média "
+        f"{_tok} tokens, e a rodada completa da variante B custou US$ {_usd}. A latência, perto de {_ms} ms por "
+        "nota, inclui a ida e volta pela rede; com quatro requisições em paralelo, a variante B inteira foi "
+        "processada em cerca de 3 minutos. Todas as execuções do Jev deste trabalho, incluindo ablações e a "
+        "variante A, custaram US$ 1,12. Há ainda uma diferença que não aparece na tabela: o Jev exige enviar o "
+        "texto a um serviço externo, o que, com prontuários reais, esbarra na Lei Geral de Proteção de Dados; os "
+        "modelos clássicos e os modelos de decisão de pesos abertos rodam localmente.")
+else:
+    D.p(f"A Tabela {D.next_tab()} resume o custo. Os modelos clássicos treinam em segundos e classificam um "
+        "documento em menos de um milissegundo em CPU, mas precisam de dados rotulados. [[Completar com o Jev.]]")
 D.table("Custo de treino e inferência na variante B (treino somado nos 5 folds, sem a validação interna)",
         ["Modelo", "Execução", "Treino (s)", "Inferência (ms/doc)", "Custo (US$)"],
         crow, [2700, 2100, 1400, 1600, 1272], font=17, highlight_cells=hl)
@@ -754,8 +972,8 @@ D.p(f"A Tabela {D.next_tab()} lista os pares mais frequentes de rótulo esquecid
     f"no mesmo documento, para o {NAMES.get(best_name, best_name)}. {gm_n} dos {len(cp)} pares mais frequentes "
     "envolvem *General Medicine*, um rótulo amplo cujo uso depende mais da convenção do site que do conteúdo: "
     "notas de consulta de cardiologia ou gastroenterologia, por exemplo, ora aparecem também como medicina "
-    "geral, ora não. Esses casos serão cruzados com a auditoria manual para separar erro do modelo de ruído de "
-    "rótulo. [[Completar após a auditoria.]]")
+    "geral, ora não. Esses casos serão cruzados com a auditoria para separar erro do modelo de ruído de "
+    "rótulo; a Seção 5.1 mostra que, nas notas auditadas, a maior parte desses desacordos é ruído do rótulo.")
 D.table(f"Pares mais frequentes (rótulo esquecido, rótulo atribuído) do {NAMES.get(best_name, best_name)}",
         ["Rótulo esquecido", "Rótulo atribuído", "Documentos"],
         [[r["esquecido"], r["atribuido"], int(r["docs"])] for _, r in cp.iterrows()],
@@ -763,8 +981,11 @@ D.table(f"Pares mais frequentes (rótulo esquecido, rótulo atribuído) do {NAME
 
 D.section("Ameaças à validade")
 D.bullets([
-    "**Ruído de rótulo:** os rótulos vêm da organização do site, não de anotação médica. A auditoria por "
-    "amostragem estima a magnitude do problema, mas não o elimina, e afeta igualmente as duas famílias;",
+    "**Ruído de rótulo:** os rótulos vêm da organização do site, não de anotação médica. A auditoria estimou "
+    "que cerca de 7% das notas têm algum problema; a avaliação usa os rótulos originais, e o ruído pode penalizar "
+    "mais o modelo sem treino, que não aprende as convenções do site;",
+    "**Auditoria por um único revisor:** o revisor não é profissional de saúde, e não houve um segundo anotador "
+    "para medir concordância; a coluna de confiança registra os casos que dependeriam de conhecimento médico;",
     "**Corpus único e em inglês:** os resultados podem não se transferir para prontuários reais ou para o "
     "português, embora a metodologia possa ser reaplicada;",
     "**Modelo fechado e recente:** o Jev é acessado por API e pode mudar; a versão foi fixada (*jev-1.14.0*) e "
@@ -785,9 +1006,22 @@ D.p("Este trabalho partiu da constatação de que o MTSamples, tratado na litera
     "divisão é feita por registro. A reformulação proposta usa quase todo o corpus e permite que um modelo "
     f"linear simples alcance macro-F1 de {f3(best['macro_f1'])} sob um protocolo sem vazamento.")
 D.p("Os resultados dos modelos clássicos indicam que a formulação da tarefa e a regra de decisão explicam uma "
-    "parte da variação de desempenho comparável à troca de modelo. [[Completar com as conclusões sobre o Jev: "
-    "distância para os modelos treinados, calibração, sensibilidade ao enunciado e custo, e em que cenários um "
-    "modelo de decisão sem treino é uma alternativa viável.]]")
+    "parte da variação de desempenho comparável à troca de modelo. A auditoria manual mostrou que os rótulos "
+    "agregados são confiáveis na maior parte das notas, mas que o ruído restante, perto de 7% das notas, basta para "
+    "contar como erro predições que estão corretas.")
+if have_dm:
+    D.p(f"Quanto à pergunta de pesquisa, o Jev, usado sem nenhum treino, não alcança os modelos clássicos "
+        f"supervisionados: seu macro-F1 de {f3(jm)} fica {f3(rm - jm)} abaixo do BR + Regressão Logística, diferença "
+        "significativa nos três testes pareados e que não se explica pelo ruído de rótulo. Ainda assim, ele chega ao "
+        "nível do ML-kNN sem ver um único exemplo rotulado, supera o modelo supervisionado nas especialidades com "
+        "poucos exemplos, tem erro de calibração baixo no agregado, embora superestime a pertinência nas faixas intermediárias, e processou o corpus inteiro em minutos, "
+        "por centavos. As ablações mostram que ele decide principalmente pelo nome do rótulo, e que as perdas se "
+        "concentram em rótulos definidos por convenções do site, que só um modelo treinado com esses rótulos aprende.")
+    D.p("Na prática, quando há dados rotulados em quantidade, um classificador linear sobre TF-IDF continua sendo a "
+        "escolha mais precisa, mais barata e que roda localmente. O modelo de decisão tipado é uma alternativa "
+        "viável quando os rótulos ainda não existem, quando o conjunto de especialidades muda com frequência ou "
+        "quando uma categoria tem poucos exemplos, desde que o envio do texto a um serviço externo seja permitido; "
+        "nesse cenário, os modelos de pesos abertos da mesma categoria são o próximo passo natural.")
 D.section("Trabalhos futuros")
 D.bullets([
     "Comparar com modelos Transformer clínicos ajustados (ClinicalBERT, BioBERT) e com LLMs generativos, cujo "
@@ -839,7 +1073,7 @@ for cmd in ["pip install -r requirements.txt",
             "export TYPESAFE_API_KEY=<sua chave>",
             "python scripts/07_run_decision_model.py --preset jev",
             "python scripts/08_analyze.py",
-            "pytest -q tests/"]:
+            "python -m pytest -q tests/"]:
     D.add(X.para(f"`{cmd}`", indent_first=False, spacing='<w:spacing w:after="0" w:before="0" w:line="276" w:lineRule="auto"/>'))
 D.add(X.sect_break("rIdHdr9"))
 
@@ -901,41 +1135,44 @@ def build_docx():
                             "Bacharel em Engenharia de Computação pela Escola Politécnica de Pernambuco, "
                             "Universidade de Pernambuco.")
     P[63] = set_text(P[63], DATE)
-    # dedicatória e agradecimentos: deixar para o autor
-    P[156] = X.para("[[(DEDICATÓRIA) Opcional: escrever ou remover esta página.]]", align="right", indent_first=False)
-    P[158] = X.para("[[Agradecimentos (opcional): escrever ao final.]]")
+    # título longo ocupa 5 linhas: tira linhas vazias para a data caber na folha de rosto
+    for _i in (47, 51, 52, 57, 58, 59, 60):
+        P[_i] = ""
+    # versão para revisão: sem dedicatória e agradecimentos (o Resumo já abre com quebra de página)
+    for _i in range(113, 159):
+        P[_i] = ""
     # resumo e abstract
+    _j = mainB.set_index("model")
+    _jm = _j.loc["dm_jev_membership_noul", "macro_f1"] if "dm_jev_membership_noul" in _j.index else float("nan")
     resumo = (
-        "O MTSamples, coleção pública de transcrições médicas, é usado com frequência como benchmark de "
-        "classificação de notas clínicas por especialidade, quase sempre como problema de classe única. Este "
-        f"trabalho mostra que essa formulação não se sustenta: das {n_(stats['records_with_text'])} transcrições "
-        f"com texto, apenas {n_(stats['distinct_texts'])} são distintas e só {stats['single_label_texts']} têm um "
-        f"único rótulo, o que limita a acurácia de qualquer classificador de classe única a "
-        f"{pct(stats['single_label_accuracy_ceiling'])} e cria vazamento de dados quando a divisão é feita por "
-        "registro. Propõe-se uma versão multirrótulo documentada do corpus, com deduplicação, agregação de "
-        "rótulos e separação entre especialidades e tipos de documento, e um protocolo de avaliação com "
-        "estratificação iterativa em que limiares e hiperparâmetros são ajustados apenas no treino. Sob esse "
-        "protocolo são comparados cinco modelos clássicos supervisionados com TF-IDF e o Jev, um modelo de "
-        "decisão tipado, categoria recente que responde perguntas estruturadas com probabilidades em vez de gerar "
-        "texto e é usado aqui sem nenhum treino. Na variante com 23 especialidades, o melhor modelo clássico "
-        f"alcançou macro-F1 de {f3(best['macro_f1'])} usando {pct(v.loc['B', 'coverage'], 0)} dos textos, e a "
-        "regra de decisão alterou as métricas em magnitude comparável à troca de modelo. [[Completar com os "
-        "resultados do Jev e com a conclusão principal; máximo de 250 palavras.]]")
+        "O MTSamples, coleção pública de transcrições médicas, é usado como benchmark de classificação de notas "
+        "clínicas por especialidade quase sempre como problema de classe única. Este trabalho mostra que essa "
+        f"formulação não se sustenta: das {n_(stats['records_with_text'])} transcrições com texto, só "
+        f"{n_(stats['distinct_texts'])} são distintas e {stats['single_label_texts']} têm um único rótulo, o que limita "
+        f"a acurácia de classe única a {pct(stats['single_label_accuracy_ceiling'])}. Propõe-se uma versão "
+        "multirrótulo documentada do corpus, validada por auditoria manual, e um protocolo sem vazamento em que "
+        "limiares e hiperparâmetros são ajustados só no treino. Sob esse protocolo, cinco modelos clássicos "
+        "supervisionados são comparados ao Jev, um modelo de decisão tipado que responde perguntas estruturadas com "
+        f"probabilidades e é usado sem treino. Com 23 especialidades, o melhor modelo clássico alcançou macro-F1 de "
+        f"{f3(best['macro_f1'])}, e o Jev, {f3(_jm)}: abaixo, com diferença significativa, mas no nível de um "
+        "classificador supervisionado simples, melhor nas especialidades com poucos exemplos e a um custo de "
+        "centavos. As ablações indicam que o Jev decide principalmente pelo nome do rótulo. A regra de decisão alterou "
+        "as métricas em magnitude comparável à troca de modelo, e a auditoria estimou que 7,3% das notas têm algum "
+        "problema de rótulo, ruído que penaliza as duas famílias de forma semelhante.")
     abstract = (
-        "MTSamples, a public collection of medical transcriptions, is frequently used as a benchmark for "
-        "classifying clinical notes by specialty, almost always as a single-label problem. This work shows that "
-        f"this formulation does not hold: of the {stats['records_with_text']:,} transcriptions with text, only "
-        f"{stats['distinct_texts']:,} are distinct and only {stats['single_label_texts']} have a single label, which caps "
-        f"the accuracy of any single-label classifier at {100 * stats['single_label_accuracy_ceiling']:.1f}% and "
-        "causes data leakage when splits are made by record. We propose a documented multi-label version of the "
-        "corpus, with deduplication, label aggregation and separation between specialties and document types, and "
-        "an evaluation protocol based on iterative stratification in which thresholds and hyperparameters are "
-        "tuned on training data only. Under this protocol we compare five supervised classical TF-IDF models "
-        "with Jev, a typed decision model, a recent category that answers structured questions with "
-        "probabilities instead of generating text, used here without any training. On the 23-specialty variant, "
-        f"the best classical model reached a macro-F1 of {best['macro_f1']:.3f} using "
-        f"{100 * v.loc['B', 'coverage']:.0f}% of the texts, and the decision rule changed the metrics by a margin "
-        "comparable to changing the model. [[Complete with the Jev results.]]")
+        "MTSamples, a public collection of medical transcriptions, is used as a benchmark for classifying clinical "
+        "notes by specialty, almost always as a single-label problem. This work shows that this formulation does "
+        f"not hold: of the {stats['records_with_text']:,} transcriptions with text, only {stats['distinct_texts']:,} "
+        f"are distinct and {stats['single_label_texts']} have a single label, which caps single-label accuracy at "
+        f"{100 * stats['single_label_accuracy_ceiling']:.1f}%. We propose a documented multi-label version of the "
+        "corpus, validated by a manual audit, and a leakage-free protocol in which thresholds and hyperparameters are "
+        "tuned on training data only. Under this protocol, five supervised classical models are compared with Jev, "
+        "a typed decision model that answers structured questions with probabilities and is used without training. "
+        f"With 23 specialties, the best classical model reached a macro-F1 of {best['macro_f1']:.3f} and Jev "
+        f"{_jm:.3f}: significantly lower, but on par with a simple supervised classifier, better on specialties with "
+        "few examples and at a cost of cents. Ablations indicate that Jev decides mainly from the label name. The "
+        "decision rule changed the metrics by a margin comparable to changing the model, and the audit estimated "
+        "that 7.3% of the notes have some labeling problem, noise that penalizes both families similarly.")
     kw_pt = "Palavras-chave: classificação multirrótulo; PLN clínico; MTSamples; modelos de decisão; Jev; calibração."
     kw_en = "Keywords: multi-label classification; clinical NLP; MTSamples; decision models; Jev; calibration."
     P[160] = X.para(resumo) + X.para(f"**{kw_pt}**", indent_first=False)

@@ -8,8 +8,8 @@ import nbformat as nbf
 OUT = Path(__file__).resolve().parents[1] / "notebooks"
 
 SETUP = r'''# === Configuração (igual em todos os notebooks) ===
-# Opção 1: repositório no GitHub (troque pelo seu usuário quando publicar)
-REPO_URL = "https://github.com/SEU_USUARIO/tcc-mtsamples.git"
+# Opção 1: repositório no GitHub
+REPO_URL = "https://github.com/GuilhermeVDG/tcc-mtsamples.git"
 # Opção 2: zip do repositório enviado para o Drive (deixe "" para usar o GitHub)
 ZIP_NO_DRIVE = ""   # ex.: "/content/drive/MyDrive/tcc/tcc-mtsamples.zip"
 # Resultados ficam no Drive para sobreviver à queda da sessão

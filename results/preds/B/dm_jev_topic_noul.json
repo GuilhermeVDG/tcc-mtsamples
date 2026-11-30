@@ -1,0 +1,55 @@
+{
+  "model": "dm_jev_topic_noul",
+  "variant": "B",
+  "label_names": [
+    "Cardiovascular / Pulmonary",
+    "Cosmetic / Plastic Surgery",
+    "Dentistry",
+    "Dermatology",
+    "ENT - Otolaryngology",
+    "Gastroenterology",
+    "General Medicine",
+    "Hematology - Oncology",
+    "Nephrology",
+    "Neurology",
+    "Neurosurgery",
+    "Obstetrics / Gynecology",
+    "Ophthalmology",
+    "Orthopedic",
+    "Pain Management",
+    "Pediatrics - Neonatal",
+    "Physical Medicine - Rehab",
+    "Podiatry",
+    "Psychiatry / Psychology",
+    "Radiology",
+    "Sleep Medicine",
+    "Surgery",
+    "Urology"
+  ],
+  "meta": {
+    "family": "decision_model",
+    "config": {
+      "model": "jev-1.14.0",
+      "backend": "systemone",
+      "base_url": "https://api.typesafe.ai/v1",
+      "path": "/systemone",
+      "api_key_env": "TYPESAFE_API_KEY",
+      "account_id_env": "CLOUDFLARE_ACCOUNT_ID",
+      "question_style": "topic",
+      "with_criteria": false,
+      "add_choice": false,
+      "max_chars": 12000,
+      "workers": 4,
+      "timeout": 120,
+      "name": "jev"
+    },
+    "missing": 0,
+    "model_versions": [
+      "jev-1.14.0"
+    ],
+    "latency_s_mean": 0.33773759381323426,
+    "input_tokens_total": 3714852,
+    "inference_ms_per_doc": 337.7,
+    "cost_usd": 0.156
+  }
+}

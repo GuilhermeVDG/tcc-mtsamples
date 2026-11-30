@@ -24,7 +24,7 @@ from mtml import data as D  # noqa: E402
 from mtml import stats as ST  # noqa: E402
 from mtml import viz  # noqa: E402
 from mtml.decision import apply_strategy  # noqa: E402
-from mtml.evaluate import evaluate, fold_scores, per_label_table  # noqa: E402
+from mtml.evaluate import evaluate, fold_scores  # noqa: E402
 from mtml.metrics import is_probabilistic, per_label_f1, reliability_curve  # noqa: E402
 from mtml.paths import FIGURES, TABLES  # noqa: E402
 from mtml.predictions import FoldPredictions, available_models  # noqa: E402
@@ -66,7 +66,7 @@ def main():
             st = primary(fp)
             r = full[(full.model == m) & (full.strategy == st)].iloc[0].to_dict()
             P, _ = apply_strategy(fp, ds.Y, st if st != "raw" else "t0.5")
-            mean, lo, hi = ST.bootstrap_macro_f1(ds.Y, P, n_boot=500)
+            _, lo, hi = ST.bootstrap_macro_f1(ds.Y, P, n_boot=500)
             r.update({"macro_f1_ci_low": lo, "macro_f1_ci_high": hi,
                       "train_s": fp.meta.get("train_seconds_total", sum((fp.meta.get("train_seconds") or {}).values()) or None),
                       "infer_ms_doc": fp.meta.get("inference_ms_per_doc"),

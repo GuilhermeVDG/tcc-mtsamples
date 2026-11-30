@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import numpy as np
 from scipy import stats
-from sklearn.metrics import f1_score
 
 
 def corrected_resampled_ttest(a: np.ndarray, b: np.ndarray, n_train: int, n_test: int) -> dict:

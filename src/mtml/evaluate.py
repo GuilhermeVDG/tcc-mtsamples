@@ -18,7 +18,7 @@ def evaluate(fp: FoldPredictions, Y: np.ndarray, strategies=STRATEGIES) -> pd.Da
     prob = is_probabilistic(fp.scores)
     rows = []
     for st in strategies if prob else ["raw"]:
-        P, th = apply_strategy(fp, Y, st if st != "raw" else "t0.5")
+        P, _ = apply_strategy(fp, Y, st if st != "raw" else "t0.5")
         r = multilabel_report(Y, P)
         per_fold = [f1_score(Y[fp.fold == k], P[fp.fold == k], average="macro", zero_division=0)
                     for k in range(fp.n_folds)]

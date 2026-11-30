@@ -31,7 +31,8 @@ src/mtml/
   decision_models.py   cliente System One (Jev, Strands): noul por rótulo + choice
   stats.py             t corrigido (Nadeau-Bengio), Friedman/Nemenyi, Wilcoxon, bootstrap
   evaluate.py, viz.py  tabelas e figuras
-scripts/               01-04, 07, 08 (uma etapa por script); make_audit_sample.py
+scripts/               01-04, 07, 08, 09 (uma etapa por script); make_audit_sample.py
+                       (auditoria manual); build_notebooks.py (gera notebooks/)
 notebooks/             versões para o Google Colab
 tests/                 pytest (CPU, sem internet)
 docs/                  notas de método e gerador da monografia
@@ -50,7 +51,10 @@ export TYPESAFE_API_KEY=...                     # https://console.typesafe.ai/ke
 python scripts/07_run_decision_model.py --preset jev --estimate
 python scripts/07_run_decision_model.py --preset jev
 python scripts/08_analyze.py                    # tabelas e figuras de tudo que existir
-pytest -q tests/
+python scripts/make_audit_sample.py             # gera a planilha (sobrescreve a preenchida)
+python scripts/make_audit_sample.py --score     # taxas de erro da planilha preenchida
+python scripts/09_audit_vs_models.py            # cruza a auditoria com os modelos
+python -m pytest -q tests/
 ```
 
 ## Decisões de protocolo
@@ -69,3 +73,12 @@ pytest -q tests/
 
 MTSamples, versão do Kaggle `tboyle10/medicaltranscriptions` (4.999 linhas),
 SHA-256 `a92cb785...612d4`. Textos de exemplo públicos, sem dados de pacientes.
+
+Os textos vêm de [mtsamples.com](https://www.mtsamples.com) (via Kaggle, licença
+CC0) e são redistribuídos em `data/processed/` para fins educacionais, com crédito
+ao site. O CSV original não está no repositório: `01_build_dataset.py --download`
+baixa a mesma versão.
+
+## Licença
+
+Código sob licença MIT (ver `LICENSE`). Os dados seguem os termos da fonte acima.

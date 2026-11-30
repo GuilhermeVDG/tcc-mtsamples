@@ -1,0 +1,24 @@
+{
+ "documentos": 150,
+ "rotulos_atribuidos": 278,
+ "incorretos": 6,
+ "taxa_incorreto": 0.02158273381294964,
+ "ic95_incorreto": [
+  0.009928074886840756,
+  0.04627938348694083
+ ],
+ "faltantes": 8,
+ "faltantes_por_doc": 0.05333333333333334,
+ "docs_com_problema": 11,
+ "taxa_docs": 0.07333333333333333,
+ "ic95_docs": [
+  0.04143838680502927,
+  0.12653698526598406
+ ],
+ "confianca": {
+  "alta": 137,
+  "media": 10,
+  "baixa": 2,
+  "": 1
+ }
+}

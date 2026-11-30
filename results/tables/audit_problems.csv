@@ -1,0 +1,15 @@
+id,tipo,rotulo,labels_B,confianca,observacao
+t1f8dbca3a059,incorreto,ENT - Otolaryngology,Cardiovascular / Pulmonary; ENT - Otolaryngology; Surgery,alta,Toracoscopia/toracotomia por abscesso pulmonar; nada de cabeça e pescoço
+t70f717a31040,incorreto,Surgery,Ophthalmology; Radiology; Surgery,baixa,"ENG é teste vestibular diagnóstico, sem ato operatório; Radiology e Ophthalmology mantidos como convenção para exames"
+t70f717a31040,faltante,ENT - Otolaryngology,Ophthalmology; Radiology; Surgery,baixa,"ENG é teste vestibular diagnóstico, sem ato operatório; Radiology e Ophthalmology mantidos como convenção para exames"
+t2803280e5c7c,incorreto,Gastroenterology,Gastroenterology; Surgery,alta,Úlcera de pressão isquiática; sem envolvimento do trato gastrointestinal
+t4b2c8332fc0c,faltante,Pediatrics - Neonatal,General Medicine,media,"Lactente de 2,5 meses; nota equivalente t49fcf122ba98 tem Pediatrics"
+t8d75efd4c8f5,incorreto,Gastroenterology,Gastroenterology; Surgery,media,Reparo endovascular de aneurisma de aorta; vascular vai em Cardiovascular / Pulmonary no dataset (ex.: t7d2c935c2366)
+t8d75efd4c8f5,faltante,Cardiovascular / Pulmonary,Gastroenterology; Surgery,media,Reparo endovascular de aneurisma de aorta; vascular vai em Cardiovascular / Pulmonary no dataset (ex.: t7d2c935c2366)
+tf9380531e19a,incorreto,Neurosurgery,Neurology; Neurosurgery; Surgery,baixa,"Biópsia de artéria temporal (extracraniana, anestesia local); Neurology se mantém pela investigação de cefaleia"
+t6681541976f1,faltante,Podiatry,Orthopedic; Surgery,media,"Cirurgia de antepé (bunionectomia de Tailor, neuromas); notas equivalentes têm Podiatry"
+t68992a2fb2bd,faltante,Gastroenterology,General Medicine,media,Suspeita de obstrução de delgado recorrente; nota similar ta91ee35290c9 tem Gastroenterology
+t6c5e5f10e20c,faltante,Cardiovascular / Pulmonary,General Medicine,media,"Internação inteiramente cardiológica (cateterismo, 4 stents, serviço de Cardiologia)"
+tcba8543d9b38,incorreto,Orthopedic,Neurology; Orthopedic; Radiology,media,"Doença desmielinizante (provável EM); RM de coluna torácica normal, sem conteúdo ortopédico"
+ta08ff4562384,faltante,Hematology - Oncology,Surgery,alta,Estadiamento de adenocarcinoma de endométrio e tumor de ovário (oncologia ginecológica)
+ta08ff4562384,faltante,Obstetrics / Gynecology,Surgery,alta,Estadiamento de adenocarcinoma de endométrio e tumor de ovário (oncologia ginecológica)

@@ -3,3 +3,12 @@ results/cache/
 __pycache__/
 .pytest_cache/
 *.pyc
+.venv/
+venv/
+.env
+.env.*
+.DS_Store
+.ipynb_checkpoints/
+docs/monografia/build_tmp/
+docs/monografia/out/
+docs/monografia/out_meta.json

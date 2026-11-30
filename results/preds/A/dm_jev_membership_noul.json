@@ -1,0 +1,61 @@
+{
+  "model": "dm_jev_membership_noul",
+  "variant": "A",
+  "label_names": [
+    "Cardiovascular / Pulmonary",
+    "Consult - History and Phy.",
+    "Cosmetic / Plastic Surgery",
+    "Dentistry",
+    "Dermatology",
+    "Discharge Summary",
+    "ENT - Otolaryngology",
+    "Emergency Room Reports",
+    "Gastroenterology",
+    "General Medicine",
+    "Hematology - Oncology",
+    "Letters",
+    "Nephrology",
+    "Neurology",
+    "Neurosurgery",
+    "Obstetrics / Gynecology",
+    "Office Notes",
+    "Ophthalmology",
+    "Orthopedic",
+    "Pain Management",
+    "Pediatrics - Neonatal",
+    "Physical Medicine - Rehab",
+    "Podiatry",
+    "Psychiatry / Psychology",
+    "Radiology",
+    "SOAP / Chart / Progress Notes",
+    "Sleep Medicine",
+    "Surgery",
+    "Urology"
+  ],
+  "meta": {
+    "family": "decision_model",
+    "config": {
+      "model": "jev-1.14.0",
+      "backend": "systemone",
+      "base_url": "https://api.typesafe.ai/v1",
+      "path": "/systemone",
+      "api_key_env": "TYPESAFE_API_KEY",
+      "account_id_env": "CLOUDFLARE_ACCOUNT_ID",
+      "question_style": "membership",
+      "with_criteria": false,
+      "add_choice": true,
+      "max_chars": 12000,
+      "workers": 4,
+      "timeout": 120,
+      "name": "jev"
+    },
+    "missing": 0,
+    "model_versions": [
+      "jev-1.14.0"
+    ],
+    "latency_s_mean": 0.3227402608795052,
+    "input_tokens_total": 6771533,
+    "inference_ms_per_doc": 322.7,
+    "cost_usd": 0.2844
+  }
+}
